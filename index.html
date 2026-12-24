@@ -144,9 +144,11 @@ const fragmentSource = `precision highp float;
 
     // tight halo that ends completely a short way off the ball, the page stays pure black
     vec2 dir = p/max(d,1e-4);
-    float rays = .72 + .56*fbm(vec3(dir*2.4, evo*.5));
     float hal = exp(-e/(rad*.11))*smoothstep(rad*.6, rad*.12, e);
-    col += glow*gI*.7*hal*rays*flick;
+    if(hal > 0.){
+      float rays = .72 + .56*fbm(vec3(dir*2.4, evo*.5));
+      col += glow*gI*.7*hal*rays*flick;
+    }
 
     // soft pool of light under the ball, standing in for the reference's contact shadow
     float py = (p.y + rad + .065)/.0135, px = p.x/(rad*1.02);
@@ -163,10 +165,12 @@ const fragmentSource = `precision highp float;
       vec3 q = vec3(n.x*sq, n.y, n.z*sq);
       float w1 = fbm(q*freq + vec3(0.,0.,evo*.28)), w2 = fbm(q*freq*.9 + 7. - vec3(evo*.22,0.,0.));
       float v = fbm(q*freq*1.7 + warp*2.2*vec3(w1, w2, w1-w2));
-      float vein = 1.-abs(2.*fbm(q*freq*1.5 + warp*1.3*vec3(w2, w1, 0.))-1.);
-      vein = pow(vein, 9.);
       float s = smoothstep(.24,.76,v);
-      s = mix(s, clamp(vein*1.25 + s*.14,0.,1.), cells);
+      if(cells > .001){
+        float vein = 1.-abs(2.*fbm(q*freq*1.5 + warp*1.3*vec3(w2, w1, 0.))-1.);
+        vein = pow(vein, 9.);
+        s = mix(s, clamp(vein*1.25 + s*.14,0.,1.), cells);
+      }
       vec3 c = mix(c0, c1, smoothstep(.0,.55,s));
       c = mix(c, c2, smoothstep(.5,1.,s));
       float mu = nrm.z;
@@ -181,8 +185,11 @@ const fragmentSource = `precision highp float;
       }
       c += glow*pow(1.-mu,2.6)*.42*min(gI,1.)*(1.-gas);
       float edge = smoothstep(1., .985, k);
-      float soft = smoothstep(1., .58, k + (fbm(q*3.4 + evo*.1)-.5)*.62) * smoothstep(1., .9, k);
-      float a = mix(edge, soft, gas);
+      float a = edge;
+      if(gas > .001){
+        float soft = smoothstep(1., .58, k + (fbm(q*3.4 + evo*.1)-.5)*.62) * smoothstep(1., .9, k);
+        a = mix(edge, soft, gas);
+      }
       col = mix(col, c, a);
     }
     col = 1. - exp(-col*1.15);
@@ -197,22 +204,23 @@ gl.useProgram(program);
 const buffer=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,buffer); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
 const aLoc=gl.getAttribLocation(program,'a'); gl.enableVertexAttribArray(aLoc); gl.vertexAttribPointer(aLoc,2,gl.FLOAT,false,0,0);
 const U={}; for(const name of ['res','sc','rad','cy','fade','t','evo','rot','blur','starX','freq','warp','cells','gas','shell','gI','flick','c0','c1','c2','glow']) U[name]=gl.getUniformLocation(program,name);
-let sc=1;
-function resize(){const dpr=Math.min(window.devicePixelRatio||1,1.5); canvas.width=Math.round(innerWidth*dpr); canvas.height=Math.round(innerHeight*dpr); gl.viewport(0,0,canvas.width,canvas.height); sc=Math.min(1,innerWidth/innerHeight*1.5);}
+let sc=1, trackRect=null, quality=1, emaDt=1/60, lastQ=performance.now();
+function resize(){const dpr=Math.min(window.devicePixelRatio||1,1.5)*quality; canvas.width=Math.max(1,Math.round(innerWidth*dpr)); canvas.height=Math.max(1,Math.round(innerHeight*dpr)); gl.viewport(0,0,canvas.width,canvas.height); sc=Math.min(1,innerWidth/innerHeight*1.5); trackRect=null;}
 window.addEventListener('resize',resize); resize();
 const ticksEl=document.getElementById('ticks'), cap=document.getElementById('cap'), track=document.getElementById('track'), e0=document.getElementById('e0'), e1=document.getElementById('e1');
 const langEl=document.getElementById('lang'), langBtns=[...langEl.querySelectorAll('button[data-lang]')], creditLabel=document.getElementById('creditLabel'), metaDesc=document.querySelector('meta[name="description"]');
-ticksEl.innerHTML=Array.from({length:N},()=>'<i></i>').join(''); const tickEls=[...ticksEl.children], tickH=Array(N).fill(.17);
+ticksEl.innerHTML=Array.from({length:N},()=>'<i></i>').join(''); const tickEls=[...ticksEl.children], tickH=Array(N).fill(.17), tickT=Array(N).fill(0), tickO=Array(N).fill(0);
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 let x=START/LAST, stage=START, omega=14, rot=0, evo=0, starX=0, lastInput=-1e9, hover=-1, dragX=null, cur={...LOOK[START],c0:[...LOOK[START].c0],c1:[...LOOK[START].c1],c2:[...LOOK[START].c2],glow:[...LOOK[START].glow]};
 const t0=performance.now(); let nextAuto=t0+5000;
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
+const NF={fa:new Intl.NumberFormat('fa-IR'),en:new Intl.NumberFormat('en-US')};
 function moveTo(nx,now=performance.now()){nx=clamp(nx);omega+=(nx-x)*150;x=nx;lastInput=now;}
-function px(e){const r=track.getBoundingClientRect();return clamp((e.clientX-r.left)/r.width);}
-function setCaption(i){const prev=cap.lastElementChild;const s=STAGES[lang][i];const node=document.createElement('div');node.className='line off';node.innerHTML=`<h1>${s.t}</h1><p><b>${s.b}</b>${s.c}</p>`;cap.appendChild(node);void node.offsetWidth;node.classList.remove('off');if(prev){prev.classList.add('off');setTimeout(()=>prev.remove(),240);}track.setAttribute('aria-valuenow',new Intl.NumberFormat(TEXT[lang].digits).format(i));track.setAttribute('aria-valuetext',`${s.t}: ${s.b}. ${s.c}`);e0.classList.toggle('on',i===0);e1.classList.toggle('on',i===LAST);}
+function px(e){const r=trackRect||(trackRect=track.getBoundingClientRect());return clamp((e.clientX-r.left)/r.width);}
+function setCaption(i){const prev=cap.lastElementChild;const s=STAGES[lang][i];const node=document.createElement('div');node.className='line off';node.innerHTML=`<h1>${s.t}</h1><p><b>${s.b}</b>${s.c}</p>`;cap.appendChild(node);void node.offsetWidth;node.classList.remove('off');if(prev){prev.classList.add('off');setTimeout(()=>prev.remove(),240);}track.setAttribute('aria-valuenow',NF[lang].format(i));track.setAttribute('aria-valuetext',`${s.t}: ${s.b}. ${s.c}`);e0.classList.toggle('on',i===0);e1.classList.toggle('on',i===LAST);}
 function applyLanguage(next){
   lang=next==='en'?'en':'fa';
-  const t=TEXT[lang], root=document.documentElement, nf=new Intl.NumberFormat(t.digits);
+  const t=TEXT[lang], root=document.documentElement, nf=NF[lang];
   root.lang=lang; root.dir=lang==='fa'?'rtl':'ltr';
   document.title=t.title;
   metaDesc.setAttribute('content',t.desc);
@@ -235,14 +243,19 @@ window.addEventListener('pointermove',e=>{if(dragX!==null){if(track.contains(e.t
 window.addEventListener('pointerup',()=>{dragX=null;});window.addEventListener('pointercancel',()=>{dragX=null;});
 track.addEventListener('keydown',e=>{let i=Math.round(x*LAST);if(e.key==='ArrowRight'||e.key==='ArrowDown'){e.preventDefault();moveTo(Math.min(LAST,i+1)/LAST);}else if(e.key==='ArrowLeft'||e.key==='ArrowUp'){e.preventDefault();moveTo(Math.max(0,i-1)/LAST);}});
 let previous=t0;
-function frame(now){const dt=Math.min((now-previous)/1000,.05);previous=now;const ease=r=>1-Math.exp(-dt*r),time=(now-t0)/1000;
- if(!reduced.matches&&now-lastInput>5000&&now>nextAuto){const i=Math.round(x*LAST);x=((i+1)%(LAST+1))/LAST;omega+=9;nextAuto=now+2600;}
+function frame(now){const raw=(now-previous)/1000, dt=raw>0?Math.min(raw,.05):0;previous=now;const ease=r=>1-Math.exp(-dt*r), time=(now-t0)/1000, rm=reduced.matches;
+ if(raw>0&&raw<.25)emaDt+=(raw-emaDt)*.05;
+ if(now-t0>1500&&now-lastQ>2500){
+  if(emaDt>1/42&&quality>.65){quality=Math.max(.65,quality-.2);lastQ=now;resize();}
+  else if(emaDt<.012&&quality<1){quality=Math.min(1,quality+.15);lastQ=now;resize();}
+ }
+ if(!rm&&now-lastInput>5000&&now>nextAuto){const i=Math.round(x*LAST);x=((i+1)%(LAST+1))/LAST;omega+=9;nextAuto=now+2600;}
  const i=Math.round(x*LAST);if(i!==stage){omega+=omega>=0?7:-7;stage=i;setCaption(i);}
- const target=LOOK[stage], f=ease(reduced.matches?60:13);for(const key of ['gI','freq','warp','cells','gas','shell','boil'])cur[key]+=(target[key]-cur[key])*f;for(const key of ['c0','c1','c2','glow'])for(let k=0;k<3;k++)cur[key][k]+=(target[key][k]-cur[key][k])*f;
- omega*=Math.exp(-dt*3.6);const spin=reduced.matches?0:.22+omega, blur=Math.min(1.4,Math.abs(omega)*.1);rot+=spin*dt;evo+=dt*cur.boil*(1+Math.abs(omega)*.1);starX+=omega*dt*.012;
- gl.uniform2f(U.res,canvas.width,canvas.height);gl.uniform1f(U.sc,sc);gl.uniform1f(U.rad,.17);gl.uniform1f(U.cy,.13);gl.uniform1f(U.fade,Math.min(1,(now-t0)/500));gl.uniform1f(U.t,time);gl.uniform1f(U.evo,evo);gl.uniform1f(U.rot,rot);gl.uniform1f(U.blur,blur);gl.uniform1f(U.starX,starX);
+ const target=LOOK[stage], f=ease(rm?60:13);for(const key of ['gI','freq','warp','cells','gas','shell','boil'])cur[key]+=(target[key]-cur[key])*f;for(const key of ['c0','c1','c2','glow'])for(let k=0;k<3;k++)cur[key][k]+=(target[key][k]-cur[key][k])*f;
+ omega*=Math.exp(-dt*3.6);const spin=rm?0:.22+omega, blur=Math.min(1.4,Math.abs(omega)*.1);rot+=spin*dt;evo+=dt*cur.boil*(1+Math.abs(omega)*.1);starX+=omega*dt*.012;
+ gl.uniform2f(U.res,canvas.width,canvas.height);gl.uniform1f(U.sc,sc);gl.uniform1f(U.rad,.17);gl.uniform1f(U.cy,.13);gl.uniform1f(U.fade,Math.max(0,Math.min(1,(now-t0)/500)));gl.uniform1f(U.t,time);gl.uniform1f(U.evo,evo);gl.uniform1f(U.rot,rot);gl.uniform1f(U.blur,blur);gl.uniform1f(U.starX,starX);
  for(const key of ['freq','warp','cells','gas','shell','gI'])gl.uniform1f(U[key],cur[key]);for(const key of ['c0','c1','c2','glow'])gl.uniform3fv(U[key],cur[key]);gl.uniform1f(U.flick,1+.1*Math.sin(time*2.1)+.06*Math.sin(time*5.3));gl.drawArrays(gl.TRIANGLES,0,3);
- const active=x*(N-1),bellAt=(hover>=0?hover:x)*(N-1);for(let j=0;j<N;j++){const q=j-bellAt,bell=Math.exp(-q*q/5.5),on=Math.exp(-Math.pow(j-active,2)/.22),goal=Math.max((j%PER?.17:.28)+bell*.55,on);tickH[j]+=(goal-tickH[j])*ease(22);tickEls[j].style.transform=`scaleY(${tickH[j]})`;tickEls[j].style.opacity=String(.3+bell*.35+on*.6);}
+ const active=x*(N-1),bellAt=(hover>=0?hover:x)*(N-1);for(let j=0;j<N;j++){const q=j-bellAt,bell=Math.exp(-q*q/5.5),da=j-active,on=Math.exp(-da*da/.22),goal=Math.max((j%PER?.17:.28)+bell*.55,on);tickH[j]+=(goal-tickH[j])*ease(22);const op=.3+bell*.35+on*.6;if(Math.abs(tickH[j]-tickT[j])>1e-4){tickT[j]=tickH[j];tickEls[j].style.transform=`scaleY(${tickH[j]})`;}if(Math.abs(op-tickO[j])>1e-3){tickO[j]=op;tickEls[j].style.opacity=String(op);}}
  requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
