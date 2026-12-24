@@ -205,7 +205,8 @@ const buffer=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,buffer); gl.buffer
 const aLoc=gl.getAttribLocation(program,'a'); gl.enableVertexAttribArray(aLoc); gl.vertexAttribPointer(aLoc,2,gl.FLOAT,false,0,0);
 const U={}; for(const name of ['res','sc','rad','cy','fade','t','evo','rot','blur','starX','freq','warp','cells','gas','shell','gI','flick','c0','c1','c2','glow']) U[name]=gl.getUniformLocation(program,name);
 let sc=1, trackRect=null;
-function resize(){const dpr=Math.min(window.devicePixelRatio||1,1.5); canvas.width=Math.max(1,Math.round(innerWidth*dpr)); canvas.height=Math.max(1,Math.round(innerHeight*dpr)); gl.viewport(0,0,canvas.width,canvas.height); sc=Math.min(1,innerWidth/innerHeight*1.5); trackRect=null;}
+const MAX_PIXELS=2073600;
+function resize(){const w=Math.max(1,innerWidth), h=Math.max(1,innerHeight); let dpr=Math.min(window.devicePixelRatio||1,1.5); const px=w*h*dpr*dpr; if(px>MAX_PIXELS)dpr*=Math.sqrt(MAX_PIXELS/px); canvas.width=Math.max(1,Math.round(w*dpr)); canvas.height=Math.max(1,Math.round(h*dpr)); gl.viewport(0,0,canvas.width,canvas.height); sc=Math.min(1,w/h*1.5); trackRect=null;}
 window.addEventListener('resize',resize); resize();
 const ticksEl=document.getElementById('ticks'), cap=document.getElementById('cap'), track=document.getElementById('track'), e0=document.getElementById('e0'), e1=document.getElementById('e1');
 const langEl=document.getElementById('lang'), langBtns=[...langEl.querySelectorAll('button[data-lang]')], creditLabel=document.getElementById('creditLabel'), metaDesc=document.querySelector('meta[name="description"]');
@@ -242,8 +243,9 @@ window.addEventListener('pointerdown',e=>{if(e.target.closest&&e.target.closest(
 window.addEventListener('pointermove',e=>{if(dragX!==null){if(track.contains(e.target))moveTo(px(e));else moveTo(x+(e.clientX-dragX)/Math.min(innerWidth,900));dragX=e.clientX;}});
 window.addEventListener('pointerup',()=>{dragX=null;});window.addEventListener('pointercancel',()=>{dragX=null;});
 track.addEventListener('keydown',e=>{let i=Math.round(x*LAST);if(e.key==='ArrowRight'||e.key==='ArrowDown'){e.preventDefault();moveTo(Math.min(LAST,i+1)/LAST);}else if(e.key==='ArrowLeft'||e.key==='ArrowUp'){e.preventDefault();moveTo(Math.max(0,i-1)/LAST);}});
-let previous=t0;
-function frame(now){const raw=(now-previous)/1000, dt=raw>0?Math.min(raw,.05):0;previous=now;const ease=r=>1-Math.exp(-dt*r), time=(now-t0)/1000, rm=reduced.matches;
+let previous=t0, nextDraw=0;
+function frame(now){requestAnimationFrame(frame);if(now<nextDraw-2)return;nextDraw+=1000/72;if(nextDraw<now)nextDraw=now+1000/72;
+ const raw=(now-previous)/1000, dt=raw>0?Math.min(raw,.05):0;previous=now;const ease=r=>1-Math.exp(-dt*r), time=(now-t0)/1000, rm=reduced.matches;
  if(!rm&&now-lastInput>5000&&now>nextAuto){const i=Math.round(x*LAST);x=((i+1)%(LAST+1))/LAST;omega+=9;nextAuto=now+2600;}
  const i=Math.round(x*LAST);if(i!==stage){omega+=omega>=0?7:-7;stage=i;setCaption(i);}
  const target=LOOK[stage], f=ease(rm?60:13);for(const key of ['gI','freq','warp','cells','gas','shell','boil'])cur[key]+=(target[key]-cur[key])*f;for(const key of ['c0','c1','c2','glow'])for(let k=0;k<3;k++)cur[key][k]+=(target[key][k]-cur[key][k])*f;
@@ -251,7 +253,6 @@ function frame(now){const raw=(now-previous)/1000, dt=raw>0?Math.min(raw,.05):0;
  gl.uniform2f(U.res,canvas.width,canvas.height);gl.uniform1f(U.sc,sc);gl.uniform1f(U.rad,.17);gl.uniform1f(U.cy,.13);gl.uniform1f(U.fade,Math.max(0,Math.min(1,(now-t0)/500)));gl.uniform1f(U.t,time);gl.uniform1f(U.evo,evo);gl.uniform1f(U.rot,rot);gl.uniform1f(U.blur,blur);gl.uniform1f(U.starX,starX);
  for(const key of ['freq','warp','cells','gas','shell','gI'])gl.uniform1f(U[key],cur[key]);for(const key of ['c0','c1','c2','glow'])gl.uniform3fv(U[key],cur[key]);gl.uniform1f(U.flick,1+.1*Math.sin(time*2.1)+.06*Math.sin(time*5.3));gl.drawArrays(gl.TRIANGLES,0,3);
  const active=x*(N-1),bellAt=(hover>=0?hover:x)*(N-1);for(let j=0;j<N;j++){const q=j-bellAt,bell=Math.exp(-q*q/5.5),da=j-active,on=Math.exp(-da*da/.22),goal=Math.max((j%PER?.17:.28)+bell*.55,on);tickH[j]+=(goal-tickH[j])*ease(22);const op=.3+bell*.35+on*.6;if(Math.abs(tickH[j]-tickT[j])>1e-4){tickT[j]=tickH[j];tickEls[j].style.transform=`scaleY(${tickH[j]})`;}if(Math.abs(op-tickO[j])>1e-3){tickO[j]=op;tickEls[j].style.opacity=String(op);}}
- requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 </script>
