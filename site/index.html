@@ -205,7 +205,9 @@ const buffer=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,buffer); gl.buffer
 const aLoc=gl.getAttribLocation(program,'a'); gl.enableVertexAttribArray(aLoc); gl.vertexAttribPointer(aLoc,2,gl.FLOAT,false,0,0);
 const U={}; for(const name of ['res','sc','rad','cy','fade','t','evo','rot','blur','starX','freq','warp','cells','gas','shell','gI','flick','c0','c1','c2','glow']) U[name]=gl.getUniformLocation(program,name);
 let sc=1, trackRect=null;
-const MAX_PIXELS=2073600;
+const dbgInfo=gl.getExtension('WEBGL_debug_renderer_info');
+const rendererName=dbgInfo?String(gl.getParameter(dbgInfo.UNMASKED_RENDERER_WEBGL)):'';
+const MAX_PIXELS=/swiftshader|llvmpipe|software|basic render/i.test(rendererName)?300000:700000;
 function resize(){const w=Math.max(1,innerWidth), h=Math.max(1,innerHeight); let dpr=Math.min(window.devicePixelRatio||1,1.5); const px=w*h*dpr*dpr; if(px>MAX_PIXELS)dpr*=Math.sqrt(MAX_PIXELS/px); canvas.width=Math.max(1,Math.round(w*dpr)); canvas.height=Math.max(1,Math.round(h*dpr)); gl.viewport(0,0,canvas.width,canvas.height); sc=Math.min(1,w/h*1.5); trackRect=null;}
 window.addEventListener('resize',resize); resize();
 const ticksEl=document.getElementById('ticks'), cap=document.getElementById('cap'), track=document.getElementById('track'), e0=document.getElementById('e0'), e1=document.getElementById('e1');
