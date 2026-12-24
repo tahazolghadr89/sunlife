@@ -204,8 +204,8 @@ gl.useProgram(program);
 const buffer=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,buffer); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
 const aLoc=gl.getAttribLocation(program,'a'); gl.enableVertexAttribArray(aLoc); gl.vertexAttribPointer(aLoc,2,gl.FLOAT,false,0,0);
 const U={}; for(const name of ['res','sc','rad','cy','fade','t','evo','rot','blur','starX','freq','warp','cells','gas','shell','gI','flick','c0','c1','c2','glow']) U[name]=gl.getUniformLocation(program,name);
-let sc=1, trackRect=null, quality=1, emaDt=1/60, lastQ=performance.now();
-function resize(){const dpr=Math.min(window.devicePixelRatio||1,1.5)*quality; canvas.width=Math.max(1,Math.round(innerWidth*dpr)); canvas.height=Math.max(1,Math.round(innerHeight*dpr)); gl.viewport(0,0,canvas.width,canvas.height); sc=Math.min(1,innerWidth/innerHeight*1.5); trackRect=null;}
+let sc=1, trackRect=null;
+function resize(){const dpr=Math.min(window.devicePixelRatio||1,1.5); canvas.width=Math.max(1,Math.round(innerWidth*dpr)); canvas.height=Math.max(1,Math.round(innerHeight*dpr)); gl.viewport(0,0,canvas.width,canvas.height); sc=Math.min(1,innerWidth/innerHeight*1.5); trackRect=null;}
 window.addEventListener('resize',resize); resize();
 const ticksEl=document.getElementById('ticks'), cap=document.getElementById('cap'), track=document.getElementById('track'), e0=document.getElementById('e0'), e1=document.getElementById('e1');
 const langEl=document.getElementById('lang'), langBtns=[...langEl.querySelectorAll('button[data-lang]')], creditLabel=document.getElementById('creditLabel'), metaDesc=document.querySelector('meta[name="description"]');
@@ -244,11 +244,6 @@ window.addEventListener('pointerup',()=>{dragX=null;});window.addEventListener('
 track.addEventListener('keydown',e=>{let i=Math.round(x*LAST);if(e.key==='ArrowRight'||e.key==='ArrowDown'){e.preventDefault();moveTo(Math.min(LAST,i+1)/LAST);}else if(e.key==='ArrowLeft'||e.key==='ArrowUp'){e.preventDefault();moveTo(Math.max(0,i-1)/LAST);}});
 let previous=t0;
 function frame(now){const raw=(now-previous)/1000, dt=raw>0?Math.min(raw,.05):0;previous=now;const ease=r=>1-Math.exp(-dt*r), time=(now-t0)/1000, rm=reduced.matches;
- if(raw>0&&raw<.25)emaDt+=(raw-emaDt)*.05;
- if(now-t0>1500&&now-lastQ>2500){
-  if(emaDt>1/42&&quality>.65){quality=Math.max(.65,quality-.2);lastQ=now;resize();}
-  else if(emaDt<.012&&quality<1){quality=Math.min(1,quality+.15);lastQ=now;resize();}
- }
  if(!rm&&now-lastInput>5000&&now>nextAuto){const i=Math.round(x*LAST);x=((i+1)%(LAST+1))/LAST;omega+=9;nextAuto=now+2600;}
  const i=Math.round(x*LAST);if(i!==stage){omega+=omega>=0?7:-7;stage=i;setCaption(i);}
  const target=LOOK[stage], f=ease(rm?60:13);for(const key of ['gI','freq','warp','cells','gas','shell','boil'])cur[key]+=(target[key]-cur[key])*f;for(const key of ['c0','c1','c2','glow'])for(let k=0;k<3;k++)cur[key][k]+=(target[key][k]-cur[key][k])*f;
